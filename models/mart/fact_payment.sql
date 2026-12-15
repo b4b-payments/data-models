@@ -38,20 +38,14 @@ oversight as (
         a.account_sk,
         a.entity_sk,
         rc.id as rail_sk,
-        -- Native money = debit/instructed when present. Do not use Oversight/BC
-        -- transfer amount (often already in EUR/USD) as the fact measure — reporting
-        -- FX (as-of Yahoo) converts from this native currency instead.
-        case
-            when nullif(json_extract_path_text(p.banking_circle_api_response, 'payment', 'debtorInformation', 'debitAmount', 'amount'), '') is not null
-                then coalesce(icur.id, cur.id)
-            else cur.id
-        end as currency_sk,
+        -- Native money = the transfer value in p.amount / p.currency (the amount sent
+        -- to the beneficiary, same as Weavr_Payments_Txn). The cash debited from the
+        -- client account (debtorInformation.debitAmount) is instructed_amount.
+        -- Reporting FX (as-of) converts from this native currency.
+        cur.id as currency_sk,
         d.id as date_sk,
         p.created_at as event_ts,
-        coalesce(
-            cast(nullif(json_extract_path_text(p.banking_circle_api_response, 'payment', 'debtorInformation', 'debitAmount', 'amount'), '') as decimal(18, 4)),
-            p.amount
-        ) as amount,
+        p.amount as amount,
         p.status as payment_status,
         -- Oversight is outbound initiation. Successful rows have payment.classification;
         -- failed BC error JSON has none — default those to Outgoing (not unknown).
