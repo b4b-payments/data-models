@@ -19,3 +19,4 @@ oversight,B4BFailed,failed,true,31,Oversight payment failed at Banking Circle
 oversight,Rejected,rejected,true,32,Oversight payment rejected
 oversight,PendingProcessing,pending,false,33,Oversight payment still processing
 oversight,Reversed,reversed,true,34,Oversight payment reversed
+oversight,B4BAccepted,pending,false,35,Oversight accepted at Banking Circle
