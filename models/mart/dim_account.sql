@@ -20,7 +20,7 @@ with portal_accounts as (
         cast(c.id as varchar) as source_pk,
         coalesce(c.display_name, c.name, cast(c.id as varchar)) as account_name,
         upper(trim(c.currency)) as currency_code,
-        cast(c.client_legal_entity_id as varchar) as cle_id,
+        cast(c.client_legal_entity_id as varchar) as entity_source_pk,
         case
             when c.closed then 'closed'
             when c.closed is false then 'open'
@@ -38,7 +38,7 @@ with portal_accounts as (
         cast(c.id as varchar) as source_pk,
         coalesce(c.display_name, c.name, cast(c.id as varchar)) as account_name,
         upper(trim(c.currency)) as currency_code,
-        cast(c.client_legal_entity_id as varchar) as cle_id,
+        cast(c.client_legal_entity_id as varchar) as entity_source_pk,
         case
             when c.closed then 'closed'
             when c.closed is false then 'open'
@@ -51,14 +51,13 @@ with portal_accounts as (
 ),
 
 oversight_accounts as (
-    -- Oversight company is an account under an Agent.
-    -- entity_sk stays null until that company is linked to a client legal entity.
+    -- Oversight company is an account under an Agent (stg_oversight_clients).
     select
         'oversight' as source_system,
         cast(c.id as varchar) as source_pk,
         coalesce(c.legal_name, c.trading_name, cast(c.id as varchar)) as account_name,
         cast(null as varchar) as currency_code,
-        cast(null as varchar) as cle_id,
+        cast(c.client_id as varchar) as entity_source_pk,
         case
             when cl.enabled then 'enabled'
             when cl.enabled is false then 'disabled'
@@ -92,9 +91,11 @@ joined as (
     from unioned u
     left join {{ ref('dim_entity') }} e
         on e.source_system = u.source_system
-       and e.source_system in ('portal_b4b', 'portal_b4s')
-       and e.entity_type = 'PSU'
-       and e.source_pk = u.cle_id
+       and (
+            (u.source_system in ('portal_b4b', 'portal_b4s') and e.entity_type = 'PSU')
+         or (u.source_system = 'oversight' and e.entity_type = 'Agent')
+       )
+       and e.source_pk = u.entity_source_pk
     left join {{ source('spike_live', 'dim_currency') }} cur
         on cur.currency_code = u.currency_code
 )
