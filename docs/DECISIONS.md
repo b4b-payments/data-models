@@ -66,9 +66,15 @@ Yahoo pairs are USD-crossed (DKK_USD, USD_EUR, …), not direct DKK_EUR. Convert
 
 Staging keeps up with the PassFort sync cron via watermark merge (`run_fx_incremental.sh`); dbt incremental uses `source_updated_at` plus a 3-day `rate_date` lookback.
 
-## 2026-11-01 — OVERSIGHT native amount is debit, not transfer EUR (final)
+## 2026-12-15 — OVERSIGHT reported amount is the transfer value, not the GBP debit (final)
 
-**Decision (final):** For Oversight, `fact_payment.amount` / `currency_sk` use `debtorInformation.debitAmount` when present. Do **not** use Oversight/BC transfer/`p.amount` when that is already a foreign-currency (often EUR) figure — consolidated `amount_eur` must come from as-of FX on the debit currency via `fact_payment_reporting`. Transfer stays on `settled_amount` / `settled_currency_sk`.
+**Decision (final):** Supersedes the 2026-11-01 entry below. For Oversight, `fact_payment.amount` / `currency_sk` use `p.amount` / `p.currency`, the amount sent to the beneficiary. This matches `analytics.Weavr_Payments_Txn`. The cash debited from the client account (`debtorInformation.debitAmount`, GBP for Pleo) stays on `instructed_amount` / `instructed_currency_sk`. The gap is the bank's FX rate (`debtorInformation.fxRate`), not a fee. On the Pleo sample, 216.32 EUR was debited as 187.70 GBP at 1.15246. Pleo has 1,365 outbound rows (about 1.1%) where the debit currency differs from `p.currency`. Weavr has none. The earlier premise that `p.amount` is "often EUR" did not hold: `p.amount`, the transfer, and the credit currency always match. Consolidated EUR comes from as-of FX in `fact_payment_reporting` on the `amount` currency. Transfer stays on `settled_amount` / `settled_currency_sk`.
+
+**Status:** Model change on `feature/oversight-entity-link`. Existing Oversight rows change only when the model is rebuilt (weekly full refresh or a targeted rebuild). Not yet run on UAT.
+
+## 2026-11-01 — OVERSIGHT native amount is debit, not transfer EUR (superseded 2026-12-15)
+
+**Decision (superseded):** For Oversight, `fact_payment.amount` / `currency_sk` used `debtorInformation.debitAmount` when present. Replaced by the 2026-12-15 entry above.
 
 ## 2026-11-01 — fact_payment_reporting must fully convert (final)
 
