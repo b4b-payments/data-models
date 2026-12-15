@@ -77,7 +77,7 @@ models:
             enabled: false
 
   - name: dim_account
-    description: One company or float account. Portal rows resolve entity_sk to the client legal entity.
+    description: One company or float account. Portal rows resolve entity_sk to the client legal entity (PSU); Oversight rows resolve entity_sk to the Agent (client).
     columns:
       - name: account_sk
         data_tests: [unique, not_null]
@@ -86,11 +86,11 @@ models:
       - name: source_pk
         data_tests: [not_null]
       - name: entity_sk
-        description: Foreign key to dim_entity. Required for B4B and Bread for Scrap accounts.
+        description: Foreign key to dim_entity (PSU for B4B/B4S, Agent for Oversight).
         data_tests:
           - not_null:
               config:
-                where: "source_system in ('portal_b4b', 'portal_b4s')"
+                where: "source_system in ('portal_b4b', 'portal_b4s', 'oversight')"
       - name: b4b_legal_entity
         description: >
           B4B regulated entity for the company float — UK | US | LT from
