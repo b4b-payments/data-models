@@ -46,3 +46,6 @@ vars:
   card_txn_week_end: "2099-12-31"
   # Incremental ticks only rewrite this many trailing calendar days (not full history).
   card_txn_incremental_lookback_days: 7
+  # Fixed HRK per EUR for 2022 HRK payments with no spine rate (Croatia adopted the euro 1 Jan 2023).
+  # Approximate. See docs/DECISIONS.md and fact_payment_reporting.sql.
+  hrk_eur_peg: 7.5345
