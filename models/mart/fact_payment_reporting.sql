@@ -14,6 +14,12 @@
 -- One row per payment_sk. Amounts come from spike.fx_rate_spine, equijoined
 -- on (currency_sk, date_sk) once per target. The spine already holds the
 -- as-of rate, so this model does not join fact_exchange_rate_daily.
+--
+-- HRK exception: PassFort/Yahoo carries no HRK pair, so the spine has no HRK
+-- rate. Croatia adopted the euro on 1 Jan 2023, so HRK payments with no spine
+-- rate convert to EUR at the fixed central rate (var hrk_eur_peg), then to
+-- GBP/USD with the spine's EUR rate for the same date. These rows are tagged
+-- fx_path_eur = 'hrk_peg'. The peg is approximate; see docs/DECISIONS.md.
 
 with payment as (
     select
@@ -44,16 +50,34 @@ select
     p.date_sk,
     p.currency_sk,
     p.source_currency,
-    cast(case when g.rate is not null then p.amount_native * g.rate end as decimal(18, 4)) as amount_gbp,
-    cast(case when e.rate is not null then p.amount_native * e.rate end as decimal(18, 4)) as amount_eur,
-    cast(case when u.rate is not null then p.amount_native * u.rate end as decimal(18, 4)) as amount_usd,
-    (g.rate is not null) as fx_matched_gbp,
-    (e.rate is not null) as fx_matched_eur,
-    (u.rate is not null) as fx_matched_usd,
+    cast(
+        case
+            when g.rate is not null then p.amount_native * g.rate
+            when p.source_currency = 'HRK' and e.rate is null
+                then (p.amount_native / {{ var("hrk_eur_peg", 7.5345) }}) * eg.rate
+        end
+    as decimal(18, 4)) as amount_gbp,
+    cast(
+        case
+            when e.rate is not null then p.amount_native * e.rate
+            when p.source_currency = 'HRK'
+                then p.amount_native / {{ var("hrk_eur_peg", 7.5345) }}
+        end
+    as decimal(18, 4)) as amount_eur,
+    cast(
+        case
+            when u.rate is not null then p.amount_native * u.rate
+            when p.source_currency = 'HRK' and e.rate is null
+                then (p.amount_native / {{ var("hrk_eur_peg", 7.5345) }}) * eu.rate
+        end
+    as decimal(18, 4)) as amount_usd,
+    (g.rate is not null or (p.source_currency = 'HRK' and e.rate is null and eg.rate is not null)) as fx_matched_gbp,
+    (e.rate is not null or p.source_currency = 'HRK') as fx_matched_eur,
+    (u.rate is not null or (p.source_currency = 'HRK' and e.rate is null and eu.rate is not null)) as fx_matched_usd,
     getdate() as loaded_at,
-    g.fx_path as fx_path_gbp,
-    e.fx_path as fx_path_eur,
-    u.fx_path as fx_path_usd,
+    case when g.rate is not null then g.fx_path when p.source_currency = 'HRK' and e.rate is null then 'hrk_peg' end as fx_path_gbp,
+    case when e.rate is not null then e.fx_path when p.source_currency = 'HRK' then 'hrk_peg' end as fx_path_eur,
+    case when u.rate is not null then u.fx_path when p.source_currency = 'HRK' and e.rate is null then 'hrk_peg' end as fx_path_usd,
     g.direct_rate_date as rate_date_gbp,
     e.direct_rate_date as rate_date_eur,
     u.direct_rate_date as rate_date_to_usd,
@@ -76,3 +100,12 @@ left join {{ source('spike_fx', 'fx_rate_spine') }} u
     on u.from_currency_sk = p.currency_sk
    and u.date_sk = p.date_sk
    and u.target_currency_sk = us.currency_sk
+-- EUR cross rates, used only for the HRK peg path
+left join {{ source('spike_fx', 'fx_rate_spine') }} eg
+    on eg.from_currency_sk = er.currency_sk
+   and eg.date_sk = p.date_sk
+   and eg.target_currency_sk = gb.currency_sk
+left join {{ source('spike_fx', 'fx_rate_spine') }} eu
+    on eu.from_currency_sk = er.currency_sk
+   and eu.date_sk = p.date_sk
+   and eu.target_currency_sk = us.currency_sk

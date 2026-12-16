@@ -1,5 +1,15 @@
 # Decisions — data-models
 
+## 2026-12-16 — 2022 HRK payments convert at a fixed peg, labelled approximate (final)
+
+**Decision (final):** Croatia adopted the euro on 1 January 2023, and the PassFort/Yahoo catalogue has no HRK pair, so `fx_rate_spine` has no usable HRK rate for 2022. The three portal B4B HRK payments (bctn IDs 12752, 13500, 16945; about 52,800 HRK, about €7,000) convert at the fixed central rate of 7.5345 HRK per EUR (`var hrk_eur_peg`). GBP and USD come from the spine's EUR rate for the same date. Rows that use the peg are tagged `fx_path_* = 'hrk_peg'` and are approximate. Every other currency still uses the spine only. The peg applies only when the source is HRK and the spine has no EUR rate, so a future HRK rate in the spine takes precedence.
+
+**Why:** Consolidated reporting rows must not stay null (see the 2026-11 reporting entry). A fixed rate over a closed currency is a better approximation than dropping the rows, and the tag keeps it visible.
+
+**Tests:** existing `fact_payment_reporting` tests pass for these rows. The compiled logic was checked against the three payments: for example, 24,592 HRK → €3,263.92 → £2,739.63 → $3,332.23.
+
+**Open:** Once the rows are rebuilt, confirm the amounts in Cube and BI, and footnote the 2022 HRK rows as approximate if they appear in a chart.
+
 ## 2026-11-03 — Channel is pos, atm, or Visa online; initiation is separate (final)
 
 **Decision (final):** Supersedes the same-day “presentment channel uses remote” entry. `presentment_channel` is `pos`, `atm`, `online`, or `unknown`. `online` is only Visa `CardOnlineFinancial` (`source_system = gps_visa_online`). `initiation` is `remote` or `non_remote` from the portal ecommerce flag, and it does not change the channel. ATM still wins over pos. MCC 6010 and 6011 are `atm` when neither flag is set.
@@ -82,7 +92,7 @@ Staging keeps up with the PassFort sync cron via watermark merge (`run_fx_increm
 
 **Tests:** schema `not_null` + `fx_matched_*` accepted `true`; singular `fact_payment_reporting_unmatched_fx`, `fact_payment_reporting_coverage` (1:1 with `fact_payment`), `fact_payment_reporting_identity_amounts`.
 
-**Open:** 3 historical B4B `HRK` payments (2022) have no Yahoo pair today — suite fails until we add a rate path or an agreed fixed HRK→EUR handling.
+**Resolved 2026-12-16:** the 3 historical B4B `HRK` payments (2022) now convert at the fixed HRK→EUR peg. See the 2026-12-16 entry above.
 
 ## 2026-10-30 — Counterparty grain is the account, and the other role is unknown (final for this phase)
 
