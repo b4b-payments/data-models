@@ -1,5 +1,18 @@
 # Decisions — data-models
 
+## 2026-12-22 — Snapshot card, account and client come from one record (final for transactions)
+
+**Decision (final):** `fct_card_transaction_snapshot` takes card, account and client together from one record in the group: the financial first, then the authorisation, balance posting, and EHI observation. A record with a card and an account is preferred over one without. The test `fct_card_transaction_snapshot_client_matches_account` checks that the client owns the account.
+
+**Why:** The three keys were separate `max()` values from financials only, so a row could combine keys from different records, and 8,368,851 matched groups had no card.
+
+**Result:** 125,549 matched groups still have no card, because none of their records has one. 510,008 have no account or client. No key that was already filled changed.
+
+**Open:**
+- The 5,592,467 matched load rows still have no card, account or client. In 270,410 of those groups the portal and GPS rows name different clients. The portal row carries the company on the load. The GPS row carries the company the card's user belongs to now. Nearly all are B4S, and most of the affected cards are loaded by several companies in turn, so the portal company looks like the one that made the load. The rule for loads is not decided.
+- 9 load groups link two different cards. The same-card test does not cover loads.
+- 1,847 transaction groups, on 22 cards, hold records that name different clients.
+
 ## 2026-12-22 — Linked card evidence shares one lifecycle group (final)
 
 **Decision (final):** Evidence joined by any chain of links gets one `lifecycle_group_sk`. The matching rules move to `int_card_lifecycle_link`, and `bridge_card_lifecycle_match` adds the group. The authorisation stored on `fact_card_financial.auth_sk` becomes a link (`match_method = 'auth_id'`) when both rows are on the same known card. `rule_version` is `2026-12-22.3`.
@@ -11,7 +24,7 @@
 **Open:**
 - 149,778 financials stay apart from their stored authorisation because a card is unknown, and 2 because the cards differ.
 - 10 groups hold more than 500 records, the largest 1,064. They were that size before this change. The cause is not known.
-- The snapshot takes card, account and client from financials only, so 8,084,222 `confirmed_gps` rows have no card.
+- Card, account and client missing on `confirmed_gps` rows: closed by the entry above.
 
 ## 2026-12-22 — transaction_link matches need the same known card (final)
 

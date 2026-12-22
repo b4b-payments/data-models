@@ -40,12 +40,9 @@ grouped as (
     group by lifecycle_group_sk
 ),
 
-party as (
+reversal as (
     select
         e.lifecycle_group_sk,
-        max(f.card_sk) as card_sk,
-        max(f.account_sk) as account_sk,
-        max(f.entity_sk) as entity_sk,
         max(case
             when lower(coalesce(f.txn_code_type, '')) like '%rev%'
               or lower(coalesce(f.txn_code_group, '')) like '%rev%'
@@ -58,11 +55,51 @@ party as (
     group by e.lifecycle_group_sk
 ),
 
+-- Card, account and client come from one record, so they always agree.
+-- Loads are left out: portal and GPS load rows can name different clients.
+party_evidence as (
+    select 1 as preference, 'fact_card_financial' as fact_name, financial_sk as evidence_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_financial') }}
+    union all
+    select 2, 'fact_card_authorisation', auth_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_authorisation') }}
+    union all
+    select 3, 'fact_card_balance_posting', posting_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_balance_posting') }}
+    union all
+    select 4, 'fact_card_ehi_observation', observation_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_ehi_observation') }}
+),
+
+party as (
+    select lifecycle_group_sk, card_sk, account_sk, entity_sk
+    from (
+        select
+            e.lifecycle_group_sk,
+            p.card_sk,
+            p.account_sk,
+            p.entity_sk,
+            row_number() over (
+                partition by e.lifecycle_group_sk
+                order by
+                    case when p.card_sk is not null then 0 else 1 end,
+                    case when p.account_sk is not null then 0 else 1 end,
+                    p.preference,
+                    p.evidence_sk
+            ) as pick
+        from endpoints e
+        inner join party_evidence p
+            on p.fact_name = e.fact_name
+           and p.evidence_sk = e.evidence_sk
+    ) ranked
+    where pick = 1
+),
+
 matched as (
     select
         g.lifecycle_group_sk,
         case
-            when coalesce(p.is_reversed, 0) = 1 then 'reversed'
+            when coalesce(r.is_reversed, 0) = 1 then 'reversed'
             when g.financial_count > 0 or g.auth_count > 0 then 'confirmed_gps'
             when g.ehi_count > 0 then 'observed_ehi'
             else 'unmatched'
@@ -79,6 +116,8 @@ matched as (
     from grouped g
     left join party p
         on p.lifecycle_group_sk = g.lifecycle_group_sk
+    left join reversal r
+        on r.lifecycle_group_sk = g.lifecycle_group_sk
 ),
 
 unmatched_auth as (
