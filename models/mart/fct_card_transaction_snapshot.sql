@@ -6,7 +6,9 @@
 -- Grain: one current lifecycle group.
 -- Amounts stay on the atomic facts. This row carries counts, state, and keys.
 -- Several presentments in one group do not become one summed amount.
--- States: reversed, confirmed_gps, observed_ehi, unmatched.
+-- States: reversed, confirmed_gps, observed_ehi, unmatched, failed.
+-- failed is a load or unload the portal marks as unsuccessful. Loads share the
+-- other states with card transactions, so filter on load_count to separate them.
 -- Chargeback is reserved. CardChrgBackRepRes is not in this build.
 -- Rebuilding this table does not write a closed-period extract. That extract
 -- is not in this build, so a rematch cannot change one.
@@ -106,6 +108,7 @@ matched as (
         case
             when coalesce(r.is_reversed, 0) = 1 then 'reversed'
             when g.financial_count > 0 or g.auth_count > 0 then 'confirmed_gps'
+            when g.load_count > 0 then 'confirmed_gps'
             when g.ehi_count > 0 then 'observed_ehi'
             else 'unmatched'
         end as lifecycle_state,
@@ -205,6 +208,28 @@ unmatched_posting as (
     where e.evidence_sk is null
 ),
 
+-- A GPS-only load keeps its card but no account or client. The GPS row names the
+-- card's current company, not the one that made the load.
+unmatched_load as (
+    select
+        'unmatched-load-' || cast(l.load_sk as varchar) as group_key,
+        case when l.successful = 0 then 'failed' else 'unmatched' end as lifecycle_state,
+        0 as auth_count,
+        0 as financial_count,
+        0 as fee_count,
+        1 as load_count,
+        0 as posting_count,
+        0 as ehi_count,
+        l.card_sk,
+        case when l.source_system in ('portal_b4b', 'portal_b4s') then l.account_sk end as account_sk,
+        case when l.source_system in ('portal_b4b', 'portal_b4s') then l.entity_sk end as entity_sk
+    from {{ ref('fact_card_load') }} l
+    left join endpoints e
+        on e.fact_name = 'fact_card_load'
+       and e.evidence_sk = l.load_sk
+    where e.evidence_sk is null
+),
+
 combined as (
     select
         cast(lifecycle_group_sk as varchar) as group_key,
@@ -229,6 +254,8 @@ combined as (
     select * from unmatched_ehi
     union all
     select * from unmatched_posting
+    union all
+    select * from unmatched_load
 )
 
 select

@@ -1,5 +1,17 @@
 # Decisions — data-models
 
+## 2026-12-22 — Every load is in the snapshot with its own state (final)
+
+**Decision (final):** `fct_card_transaction_snapshot` holds every load and unload. A portal and GPS match is `confirmed_gps`. A row the portal marks as unsuccessful is `failed`, a new state. Any other load without a match is `unmatched`. A GPS-only load keeps its card but has no account or client, because the GPS row names the card's current company and not the one that made the load.
+
+**Why:** Matched loads were labelled `unmatched`, and 4,263,527 loads without a match were missing.
+
+**Result:** 46,218,013 snapshot rows, up from 41,954,486. Loads are 5,592,458 `confirmed_gps`, 2,667,277 `failed` and 1,596,250 `unmatched`. Loads and card transactions share states, so filter on `load_count` to report one of them. The test `fct_card_transaction_snapshot_counts_each_record_once` compares the snapshot with every fact except fees.
+
+**Open:**
+- 957,558 loads and unloads that the portal marks as successful have no GPS match. 793,556 of them are B4S loads from 2012 to 2016, and the first B4S match is dated 2016-12-12. 50,326 are B4B unloads from 2021 to 2024 with no processor reference.
+- 618,475 GPS loads and unloads have no portal match. Most are from 2025 and 2026 and have no card. The cause is not checked.
+
 ## 2026-12-22 — A load belongs to the company that made it (final)
 
 **Decision (final):** On matched loads, `fct_card_transaction_snapshot` takes card, account and client from the portal load row. If that company is not in `dim_account`, account and client stay empty. They are not filled from the GPS row. A `processor_ref` link is dropped when the two load rows name different cards. `rule_version` is `2026-12-22.4`.
@@ -9,8 +21,7 @@
 **Result:** 5,592,458 load rows. 32,246 have no card and 161,323 have no account or client. 9 links between different cards are gone. The test `bridge_card_lifecycle_match_same_card` now covers every method.
 
 **Open:**
-- Matched loads show `lifecycle_state = 'unmatched'`, because the states only look at authorisations, financials and EHI observations. They are 5,592,458 of the 7,930,140 `unmatched` rows.
-- 4,263,527 loads with no match are not in the snapshot. 2,667,277 of them are unsuccessful portal loads or unloads.
+- Load states, and loads missing from the snapshot: closed by the entry above.
 - No card fee is in the snapshot (33,631,840 in `fact_card_fee`), because no matching rule links fees. `fee_count` is always 0.
 
 ## 2026-12-22 — Snapshot card, account and client come from one record (final for transactions)
