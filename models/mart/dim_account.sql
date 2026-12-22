@@ -78,7 +78,7 @@ unioned as (
 
 joined as (
     select
-        row_number() over (order by u.source_system, u.source_pk) as account_sk,
+        fnv_hash(u.source_system || '|' || u.source_pk) as account_sk,
         e.entity_sk,
         u.source_system,
         u.source_pk,

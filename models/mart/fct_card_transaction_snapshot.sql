@@ -6,7 +6,9 @@
 -- Grain: one current lifecycle group.
 -- Amounts stay on the atomic facts. This row carries counts, state, and keys.
 -- Several presentments in one group do not become one summed amount.
--- States: reversed, confirmed_gps, observed_ehi, unmatched.
+-- States: reversed, confirmed_gps, observed_ehi, unmatched, failed.
+-- failed is a load or unload the portal marks as unsuccessful. Loads share the
+-- other states with card transactions, so filter on load_count to separate them.
 -- Chargeback is reserved. CardChrgBackRepRes is not in this build.
 -- Rebuilding this table does not write a closed-period extract. That extract
 -- is not in this build, so a rematch cannot change one.
@@ -40,12 +42,9 @@ grouped as (
     group by lifecycle_group_sk
 ),
 
-party as (
+reversal as (
     select
         e.lifecycle_group_sk,
-        max(f.card_sk) as card_sk,
-        max(f.account_sk) as account_sk,
-        max(f.entity_sk) as entity_sk,
         max(case
             when lower(coalesce(f.txn_code_type, '')) like '%rev%'
               or lower(coalesce(f.txn_code_group, '')) like '%rev%'
@@ -58,12 +57,58 @@ party as (
     group by e.lifecycle_group_sk
 ),
 
+-- Card, account and client come from one record, so they always agree.
+-- A load uses the portal row only: its company made the load. The GPS row
+-- names the company the card's user belongs to now, which can differ.
+party_evidence as (
+    select 1 as preference, 'fact_card_financial' as fact_name, financial_sk as evidence_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_financial') }}
+    union all
+    select 2, 'fact_card_authorisation', auth_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_authorisation') }}
+    union all
+    select 3, 'fact_card_balance_posting', posting_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_balance_posting') }}
+    union all
+    select 4, 'fact_card_ehi_observation', observation_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_ehi_observation') }}
+    union all
+    select 5, 'fact_card_load', load_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_load') }}
+    where source_system in ('portal_b4b', 'portal_b4s')
+),
+
+party as (
+    select lifecycle_group_sk, card_sk, account_sk, entity_sk
+    from (
+        select
+            e.lifecycle_group_sk,
+            p.card_sk,
+            p.account_sk,
+            p.entity_sk,
+            row_number() over (
+                partition by e.lifecycle_group_sk
+                order by
+                    case when p.card_sk is not null then 0 else 1 end,
+                    case when p.account_sk is not null then 0 else 1 end,
+                    p.preference,
+                    p.evidence_sk
+            ) as pick
+        from endpoints e
+        inner join party_evidence p
+            on p.fact_name = e.fact_name
+           and p.evidence_sk = e.evidence_sk
+    ) ranked
+    where pick = 1
+),
+
 matched as (
     select
         g.lifecycle_group_sk,
         case
-            when coalesce(p.is_reversed, 0) = 1 then 'reversed'
+            when coalesce(r.is_reversed, 0) = 1 then 'reversed'
             when g.financial_count > 0 or g.auth_count > 0 then 'confirmed_gps'
+            when g.load_count > 0 then 'confirmed_gps'
             when g.ehi_count > 0 then 'observed_ehi'
             else 'unmatched'
         end as lifecycle_state,
@@ -79,6 +124,8 @@ matched as (
     from grouped g
     left join party p
         on p.lifecycle_group_sk = g.lifecycle_group_sk
+    left join reversal r
+        on r.lifecycle_group_sk = g.lifecycle_group_sk
 ),
 
 unmatched_auth as (
@@ -161,6 +208,28 @@ unmatched_posting as (
     where e.evidence_sk is null
 ),
 
+-- A GPS-only load keeps its card but no account or client. The GPS row names the
+-- card's current company, not the one that made the load.
+unmatched_load as (
+    select
+        'unmatched-load-' || cast(l.load_sk as varchar) as group_key,
+        case when l.successful = 0 then 'failed' else 'unmatched' end as lifecycle_state,
+        0 as auth_count,
+        0 as financial_count,
+        0 as fee_count,
+        1 as load_count,
+        0 as posting_count,
+        0 as ehi_count,
+        l.card_sk,
+        case when l.source_system in ('portal_b4b', 'portal_b4s') then l.account_sk end as account_sk,
+        case when l.source_system in ('portal_b4b', 'portal_b4s') then l.entity_sk end as entity_sk
+    from {{ ref('fact_card_load') }} l
+    left join endpoints e
+        on e.fact_name = 'fact_card_load'
+       and e.evidence_sk = l.load_sk
+    where e.evidence_sk is null
+),
+
 combined as (
     select
         cast(lifecycle_group_sk as varchar) as group_key,
@@ -185,6 +254,8 @@ combined as (
     select * from unmatched_ehi
     union all
     select * from unmatched_posting
+    union all
+    select * from unmatched_load
 )
 
 select

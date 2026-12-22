@@ -8,7 +8,8 @@
 -- Partner = PCS enterprises + reviewed institution overlay (seed partner_overlay).
 -- B4B and B4S are separate portals. The same CLE id can exist on both.
 -- PK: entity_sk. Optional gid_sk → dim_gid.
--- Partner SKs use a 1_000_000 offset so existing CLE/institution SKs stay stable.
+-- entity_sk hashes type, source and source_pk, so a new entity never renumbers another.
+-- entity_type is in the key because a CLE and an institution can share a source_pk.
 
 with cle as (
     select
@@ -175,9 +176,7 @@ legacy as (
 
 legacy_sk as (
     select
-        row_number() over (
-            order by source_system, entity_type, source_pk
-        ) as entity_sk,
+        fnv_hash(u.entity_type || '|' || u.source_system || '|' || u.source_pk) as entity_sk,
         u.*,
         g.gid_sk,
         getdate() as loaded_at
@@ -188,9 +187,7 @@ legacy_sk as (
 
 partner_sk as (
     select
-        1000000 + row_number() over (
-            order by source_system, source_pk
-        ) as entity_sk,
+        fnv_hash(p.entity_type || '|' || p.source_system || '|' || p.source_pk) as entity_sk,
         p.*,
         g.gid_sk,
         getdate() as loaded_at
@@ -213,13 +210,13 @@ select
     e.entity_status,
     case
         when e.entity_type = 'Intermediate' then p.entity_sk
-        else cast(null as integer)
+        else cast(null as bigint)
     end as parent_entity_sk,
     case
         when e.entity_type = 'Intermediate' then p.entity_sk
-        else cast(null as integer)
+        else cast(null as bigint)
     end as partner_entity_sk,
-    cast(null as integer) as institution_entity_sk,
+    cast(null as bigint) as institution_entity_sk,
     e.platform,
     e.platform as product,
     e.source_system,

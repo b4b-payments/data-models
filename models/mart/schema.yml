@@ -503,6 +503,9 @@ models:
               arguments:
                 values: ['portal_b4b', 'portal_b4s', 'gps_mc', 'gps_visa']
 
+  - name: int_card_lifecycle_link
+    description: Card evidence links before grouping. Working table for bridge_card_lifecycle_match.
+
   - name: bridge_card_lifecycle_match
     description: Links between card evidence. Amounts are not stored here.
     columns:
@@ -512,7 +515,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['traceid_lifecycle', 'transaction_link', 'fin_id_to_txn_id', 'auth_id_to_txn_id', 'processor_ref']
+                values: ['traceid_lifecycle', 'auth_id', 'transaction_link', 'fin_id_to_txn_id', 'auth_id_to_txn_id', 'processor_ref']
 
   - name: fct_card_transaction_snapshot
     description: Current lifecycle state and counts. Summable amounts stay on the atomic facts.
@@ -523,7 +526,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['observed_ehi', 'confirmed_gps', 'unmatched', 'reversed', 'chargeback']
+                values: ['observed_ehi', 'confirmed_gps', 'unmatched', 'reversed', 'chargeback', 'failed']
 
   - name: fact_exchange_rate_daily
     description: >

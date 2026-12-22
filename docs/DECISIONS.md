@@ -1,5 +1,100 @@
 # Decisions — data-models
 
+## 2026-12-22 — Every load is in the snapshot with its own state (final)
+
+**Decision (final):** `fct_card_transaction_snapshot` holds every load and unload. A portal and GPS match is `confirmed_gps`. A row the portal marks as unsuccessful is `failed`, a new state. Any other load without a match is `unmatched`. A GPS-only load keeps its card but has no account or client, because the GPS row names the card's current company and not the one that made the load.
+
+**Why:** Matched loads were labelled `unmatched`, and 4,263,527 loads without a match were missing.
+
+**Result:** 46,218,013 snapshot rows, up from 41,954,486. Loads are 5,592,458 `confirmed_gps`, 2,667,277 `failed` and 1,596,250 `unmatched`. Loads and card transactions share states, so filter on `load_count` to report one of them. The test `fct_card_transaction_snapshot_counts_each_record_once` compares the snapshot with every fact except fees.
+
+**Open:**
+- 957,558 loads and unloads that the portal marks as successful have no GPS match. 793,556 of them are B4S loads from 2012 to 2016, and the first B4S match is dated 2016-12-12. 50,326 are B4B unloads from 2021 to 2024 with no processor reference.
+- 618,475 GPS loads and unloads have no portal match. Most are from 2025 and 2026 and have no card. The cause is not checked.
+
+## 2026-12-22 — A load belongs to the company that made it (final)
+
+**Decision (final):** On matched loads, `fct_card_transaction_snapshot` takes card, account and client from the portal load row. If that company is not in `dim_account`, account and client stay empty. They are not filled from the GPS row. A `processor_ref` link is dropped when the two load rows name different cards. `rule_version` is `2026-12-22.4`.
+
+**Why:** The portal row carries the company on the load. The GPS row carries the company the card's user belongs to now. They named different clients in 270,410 load groups, nearly all B4S, where one card is often loaded by several companies in turn.
+
+**Result:** 5,592,458 load rows. 32,246 have no card and 161,323 have no account or client. 9 links between different cards are gone. The test `bridge_card_lifecycle_match_same_card` now covers every method.
+
+**Open:**
+- Load states, and loads missing from the snapshot: closed by the entry above.
+- No card fee is in the snapshot (33,631,840 in `fact_card_fee`), because no matching rule links fees. `fee_count` is always 0.
+
+## 2026-12-22 — Snapshot card, account and client come from one record (final for transactions)
+
+**Decision (final):** `fct_card_transaction_snapshot` takes card, account and client together from one record in the group: the financial first, then the authorisation, balance posting, and EHI observation. A record with a card and an account is preferred over one without. The test `fct_card_transaction_snapshot_client_matches_account` checks that the client owns the account.
+
+**Why:** The three keys were separate `max()` values from financials only, so a row could combine keys from different records, and 8,368,851 matched groups had no card.
+
+**Result:** 125,549 matched groups still have no card, because none of their records has one. 510,008 have no account or client. No key that was already filled changed.
+
+**Open:**
+- Card, account and client on load rows, and load links between different cards: closed by the entry above.
+- 1,847 transaction groups, on 22 cards, hold records that name different clients.
+
+## 2026-12-22 — Linked card evidence shares one lifecycle group (final)
+
+**Decision (final):** Evidence joined by any chain of links gets one `lifecycle_group_sk`. The matching rules move to `int_card_lifecycle_link`, and `bridge_card_lifecycle_match` adds the group. The authorisation stored on `fact_card_financial.auth_sk` becomes a link (`match_method = 'auth_id'`) when both rows are on the same known card. `rule_version` is `2026-12-22.3`.
+
+**Why:** 16,497,808 portal records sat in two groups, one from `transaction_link` and one from FinId or AuthId. The bridge also lacked 17,611,938 authorisation-to-financial links that the financial fact already stored. One transaction could be counted several times.
+
+**Result:** The snapshot has 41,954,495 rows, down from 75,914,454, and counts each authorisation, financial, posting and EHI row exactly once. No group holds two known cards. The test `bridge_card_lifecycle_match_one_group` fails if a record is in two groups.
+
+**Open:**
+- 149,778 financials stay apart from their stored authorisation because a card is unknown, and 2 because the cards differ.
+- 10 groups hold more than 500 records, the largest 1,064. They were that size before this change. The cause is not known.
+- Card, account and client missing on `confirmed_gps` rows: closed by the entry above.
+
+## 2026-12-22 — transaction_link matches need the same known card (final)
+
+**Decision (final):** `bridge_card_lifecycle_match` links two portal rows by `transaction_link` only when both are on the same known card. The values `0` and `100000000000000` are treated as missing (macro `usable_transaction_link`). A row that fails uses FinId or AuthId, or stays unmatched. `rule_version` is `2026-12-22.2`.
+
+**Why:** 885,563 of 17,958,301 `transaction_link` links joined different cards. The two placeholder values made 625,156 of them. The other 260,407 used ordinary values that repeat across cards, cause unknown.
+
+**Result:** 17,121,179 rows keep a `transaction_link` match, 170,470 moved to FinId or AuthId, and 666,652 are now unmatched (629,511 placeholder, 25,821 with no other row on the same card, 11,320 with no known card). No lifecycle group holds two known cards. The snapshot has 75,914,454 rows, up from 75,206,260. The test `bridge_card_lifecycle_match_same_card` now covers every method except loads.
+
+**Open:**
+- About 175,000 same-card `transaction_link` links join rows more than 30 days apart. They may be late events or reused values.
+- Records in more than one lifecycle group: closed by the entry above.
+
+## 2026-12-22 — Card matching ignores filler trace IDs (final)
+
+**Decision (final):** `bridge_card_lifecycle_match` treats a trace ID whose last six characters are one repeated digit (`…999999999`, `…000000000`, `…MRL777777`) as missing. Those rows use the next matching method, or stay unmatched. The rule is the macro `usable_traceid`, and `rule_version` is `2026-12-22`.
+
+**Why:** Unrelated Mastercard transactions share these IDs, so 27 lifecycle groups mixed cards, and some clients, through trace links. Filler IDs made 520 links: 168 joined different cards, and at least 171 more joined different transactions on one card. No other trace ID linked two known, different cards.
+
+**Result:** All 181 balance postings that had a filler trace link are still matched, 151 by `fin_id_to_txn_id` and 30 by `transaction_link`. Of the 26 EHI observations, 1 is matched by `transaction_link` and 25 are unmatched. The test `bridge_card_lifecycle_match_same_card` covers the trace, FinId and AuthId methods.
+
+**Follow-up:** `transaction_link` had the same problem. See the entry above.
+
+## 2026-12-22 — dim_entity uses a stable hash key, not row_number (final)
+
+**Decision (final):** `dim_entity.entity_sk` is `fnv_hash(entity_type || '|' || source_system || '|' || source_pk)`. The `row_number()` key and the 1,000,000 offset for Partner rows are gone. `entity_type` is part of the key because a client legal entity and an institution can share a `source_pk` on the same portal (6,006 entities, 5,695 distinct keys without it).
+
+**Why:** `fact_payment` is incremental and stores `entity_sk`, while `dim_entity` is rebuilt on every payments publish. On 2026-12-22 a client legal entity reimport added new rows, `row_number()` renumbered existing entities, and 298,482 payments pointed at the wrong client from about 10:53 to 11:17 UTC, until `fact_payment` was rebuilt. A relationship test does not catch this, because the old number still exists and belongs to another client.
+
+**Applied:** `dim_entity`, `dim_account`, `dim_account_vessel`, `dim_entity_channel`, `fact_payment`, and the card models that store `entity_sk` were rebuilt once to take the new keys.
+
+**Open:** `dim_card`, `dim_cardholder`, `dim_card_product`, `dim_card_scheme`, `dim_gid`, and `dim_vessel` still use `row_number()`. Rebuild everything that stores one of those keys whenever its dimension is rebuilt.
+
+## 2026-12-16 — dim_account uses a stable hash key, not row_number (final)
+
+**Decision (final):** `dim_account.account_sk` is `fnv_hash(source_system || '|' || source_pk)` instead of `row_number() over (order by source_system, source_pk)`.
+
+**Why:** `dim_account` is rebuilt as a full table on every incremental payments publish, while `fact_payment` is incremental and stores `account_sk`. Whenever a full-reimport of `stg_b4b_companies` adds new companies whose string `source_pk` sorts inside the existing range, `row_number()` renumbers existing accounts (762 B4B accounts plus all B4S accounts on the 2026-12-16 reimport), silently breaking joins on unchanged `fact_payment` rows. Hashing `(source_system, source_pk)` matches `fact_payment.payment_sk` and keeps existing keys stable when new companies arrive. One-time full rebuild of `dim_account` and its downstream models (`fact_payment`, `fact_payment_reporting`, and cards/vessel dependents) updates stored keys to the hash.
+
+## 2026-12-16 — Portal companies without a client legal entity stay out of dim_account (open gap)
+
+**Decision (open gap, accepted for now):** `dim_account` keeps only portal companies with a `client_legal_entity_id`. 120 of 269 B4S companies have none, so about 69,100 B4S payments from October 2024 onward (14 companies) have a null `account_sk`. We are leaving them out for now, not guessing an entity for them. Their `entity_sk` test stays on `portal_b4b` and `portal_b4s` as it is.
+
+**Why:** Including them would need an entity-less account and a relaxed `entity_sk` test on portal rows. Cube and BI would then show accounts with no legal entity, which we have not agreed how to report. Revisit once the B4S client legal entity data is fixed upstream or we decide how to report entity-less accounts.
+
+**Related (not a model change):** 213 B4B payments from November to December 2026 point to companies created after the last companies reimport (`stg_b4b_companies` is a full-reimport table, staging max id 25492). A reimport of that table should clear them. Payments with no payment, deposit, or known VIBAN row (about 78,000) stay unattributed, pending a check against the MySQL replica.
+
 ## 2026-12-16 — 2022 HRK payments convert at a fixed peg, labelled approximate (final)
 
 **Decision (final):** Croatia adopted the euro on 1 January 2023, and the PassFort/Yahoo catalogue has no HRK pair, so `fx_rate_spine` has no usable HRK rate for 2022. The three portal B4B HRK payments (bctn IDs 12752, 13500, 16945; about 52,800 HRK, about €7,000) convert at the fixed central rate of 7.5345 HRK per EUR (`var hrk_eur_peg`). GBP and USD come from the spine's EUR rate for the same date. Rows that use the peg are tagged `fx_path_* = 'hrk_peg'` and are approximate. Every other currency still uses the spine only. The peg applies only when the source is HRK and the spine has no EUR rate, so a future HRK rate in the spine takes precedence.
