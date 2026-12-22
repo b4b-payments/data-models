@@ -684,6 +684,12 @@ cubes:
       - name: account_sk
         sql: account_sk
         type: number
+      - name: account_attribution_status
+        sql: account_attribution_status
+        type: string
+        description: >
+          Why account_sk is filled or null: attributed, company_missing_cle,
+          internal (Banking Circle Internal rail), or unattributed.
       - name: rail_sk
         sql: rail_sk
         type: number
@@ -832,3 +838,89 @@ cubes:
         sql: "{external_party}"
         type: count_distinct
         description: Distinct external parties. The unknown token is excluded. A party that pays and receives is one party.
+
+views:
+  - name: payments_overview
+    description: >
+      Unified payments reporting view for BI. Cube joins only the dimensions
+      referenced by a query and pushes WHERE/GROUP BY down to Redshift.
+    cubes:
+      - join_path: payments
+        includes:
+          - payment_sk
+          - product
+          - source_system
+          - source_payment_id
+          - payment_status
+          - payment_direction
+          - account_attribution_status
+          - status_updated_at
+          - activity_ts
+          - event_ts
+          - entity_sk
+          - rail_sk
+          - currency_sk
+          - date_sk
+          - name: count
+            alias: payment_count
+          - name: amount_sum
+            alias: amount
+          - name: amount_in_eur
+            alias: amount_eur
+          - name: amount_in_gbp
+            alias: amount_gbp
+          - name: amount_in_usd
+            alias: amount_usd
+      - join_path: payments.payment_statuses
+        includes:
+          - normalised_status
+      - join_path: payments.value_dates
+        includes:
+          - value_date
+      - join_path: payments.failure_reasons
+        includes:
+          - name: reason_code
+            alias: failure_reason
+          - name: reason_text
+            alias: failure_reason_text
+      - join_path: payments.payment_types
+        includes:
+          - name: type_label
+            alias: payment_type
+      - join_path: payments.payment_profiles
+        includes:
+          - is_returned
+          - is_reversed
+          - account_resolved
+          - rail_resolved
+      - join_path: payments.debtor_countries
+        includes:
+          - name: debtor_code
+            alias: debtor_country
+      - join_path: payments.creditor_countries
+        includes:
+          - name: creditor_code
+            alias: creditor_country
+      - join_path: payments.external_parties
+        includes:
+          - name: display_name
+            alias: external_party_name
+      - join_path: payments.payment_rails
+        includes:
+          - rail_code
+          - rail_name
+          - payment_rail
+          - scheme_family
+      - join_path: payments.currencies
+        includes:
+          - currency_code
+      - join_path: payments.accounts
+        includes:
+          - name: account_name
+            alias: company_name
+          - account_status
+          - b4b_legal_entity
+      - join_path: payments.entities
+        includes:
+          - entity_name
+          - entity_type
