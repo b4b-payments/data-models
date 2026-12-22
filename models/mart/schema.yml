@@ -206,7 +206,7 @@ models:
         description: >
           Why account_sk is filled or null: attributed (account_sk present),
           company_missing_cle (portal company exists but has no client legal entity in dim_account),
-          internal (no company link and Banking Circle Internal rail),
+          internal (no company link and Banking Circle Internal or Own rail),
           or unattributed (no company link on an external or null rail).
         data_tests:
           - not_null

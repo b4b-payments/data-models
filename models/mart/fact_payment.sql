@@ -40,7 +40,7 @@ oversight as (
         case
             when a.account_sk is not null then 'attributed'
             when p.company_id is not null then 'company_missing_cle'
-            when rc.payment_rail = 'Internal' then 'internal'
+            when rc.payment_rail in ('Internal', 'Own') then 'internal'
             else 'unattributed'
         end as account_attribution_status,
         rc.id as rail_sk,
@@ -391,7 +391,7 @@ portal as (
         case
             when a.account_sk is not null then 'attributed'
             when coalesce(pay.company_id, dep.company_id, vb.company_id) is not null then 'company_missing_cle'
-            when rc.payment_rail = 'Internal' then 'internal'
+            when rc.payment_rail in ('Internal', 'Own') then 'internal'
             else 'unattributed'
         end as account_attribution_status,
         rc.id as rail_sk,
