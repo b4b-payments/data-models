@@ -1,8 +1,6 @@
 -- Linked evidence belongs to one card. A link between two known, different
 -- cards means a shared identifier was treated as a match.
 -- Loads are not covered: processor_ref links two load rows, not a transaction.
--- transaction_link is not covered yet. It has a known open gap, see
--- docs/DECISIONS.md 2026-12-22.
 with evidence as (
     select 'fact_card_authorisation' as fact_name, auth_sk as evidence_sk, card_sk
     from {{ ref('fact_card_authorisation') }}
@@ -29,5 +27,4 @@ inner join evidence l
 inner join evidence r
     on r.fact_name = b.right_fact
    and r.evidence_sk = b.right_sk
-where b.match_method in ('traceid_lifecycle', 'fin_id_to_txn_id', 'auth_id_to_txn_id')
-  and l.card_sk <> r.card_sk
+where l.card_sk <> r.card_sk

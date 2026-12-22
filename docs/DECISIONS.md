@@ -1,5 +1,17 @@
 # Decisions — data-models
 
+## 2026-12-22 — transaction_link matches need the same known card (final)
+
+**Decision (final):** `bridge_card_lifecycle_match` links two portal rows by `transaction_link` only when both are on the same known card. The values `0` and `100000000000000` are treated as missing (macro `usable_transaction_link`). A row that fails uses FinId or AuthId, or stays unmatched. `rule_version` is `2026-12-22.2`.
+
+**Why:** 885,563 of 17,958,301 `transaction_link` links joined different cards. The two placeholder values made 625,156 of them. The other 260,407 used ordinary values that repeat across cards, cause unknown.
+
+**Result:** 17,121,179 rows keep a `transaction_link` match, 170,470 moved to FinId or AuthId, and 666,652 are now unmatched (629,511 placeholder, 25,821 with no other row on the same card, 11,320 with no known card). No lifecycle group holds two known cards. The snapshot has 75,914,454 rows, up from 75,206,260. The test `bridge_card_lifecycle_match_same_card` now covers every method except loads.
+
+**Open:**
+- About 175,000 same-card `transaction_link` links join rows more than 30 days apart. They may be late events or reused values.
+- 16,329,417 EHI observations and 168,391 balance postings sit in more than one lifecycle group. `transaction_link` groups reuse a trace group but not a FinId or AuthId group, so one transaction can be counted as two groups in `fct_card_transaction_snapshot`.
+
 ## 2026-12-22 — Card matching ignores filler trace IDs (final)
 
 **Decision (final):** `bridge_card_lifecycle_match` treats a trace ID whose last six characters are one repeated digit (`…999999999`, `…000000000`, `…MRL777777`) as missing. Those rows use the next matching method, or stay unmatched. The rule is the macro `usable_traceid`, and `rule_version` is `2026-12-22`.
@@ -8,7 +20,7 @@
 
 **Result:** All 181 balance postings that had a filler trace link are still matched, 151 by `fin_id_to_txn_id` and 30 by `transaction_link`. Of the 26 EHI observations, 1 is matched by `transaction_link` and 25 are unmatched. The test `bridge_card_lifecycle_match_same_card` covers the trace, FinId and AuthId methods.
 
-**Open:** `transaction_link` also joins different cards: 885,563 of 17,958,301 links. The value `0` is a filler on about 627,000 portal rows, and other values repeat across cards. The rule for it is not decided, and the test leaves that method out.
+**Follow-up:** `transaction_link` had the same problem. See the entry above.
 
 ## 2026-12-22 — dim_entity uses a stable hash key, not row_number (final)
 

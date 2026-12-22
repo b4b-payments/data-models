@@ -10,6 +10,8 @@
 -- to the portal processor transaction id, then processor_ref to LoadUnloadId.
 -- Traceid_Lifecycle == portal processor_traceid. It is NOT transaction_link.
 -- Filler trace IDs (usable_traceid) are ignored, so those rows use a later method.
+-- transaction_link values repeat across cards, so that method needs both rows on
+-- one known card. Placeholder values (usable_transaction_link) are ignored.
 -- AuthId (fact_card_financial.auth_sk) is the primary GPS auth↔financial key.
 -- A weaker method is not also written when a stronger one already matches.
 -- One authorisation may link to many financials. Amounts stay on the facts.
@@ -40,9 +42,10 @@ posting as (
         'fact_card_balance_posting' as fact_name,
         source_system,
         source_ledger_id,
+        card_sk,
         processor_transaction_id,
         {{ usable_traceid('processor_traceid') }} as processor_traceid,
-        transaction_link
+        {{ usable_transaction_link('transaction_link') }} as transaction_link
     from {{ ref('fact_card_balance_posting') }}
 ),
 
@@ -52,9 +55,10 @@ ehi as (
         'fact_card_ehi_observation' as fact_name,
         source_system,
         source_ledger_id,
+        card_sk,
         processor_transaction_id,
         {{ usable_traceid('processor_traceid') }} as processor_traceid,
-        transaction_link
+        {{ usable_transaction_link('transaction_link') }} as transaction_link
     from {{ ref('fact_card_ehi_observation') }}
 ),
 
@@ -103,10 +107,12 @@ link_anchor as (
     select
         source_system,
         transaction_link,
+        card_sk,
         min(source_ledger_id) as anchor_ledger_id
     from portal
     where transaction_link is not null
-    group by 1, 2
+      and card_sk is not null
+    group by 1, 2, 3
     having count(*) > 1
 ),
 
@@ -136,12 +142,13 @@ portal_link as (
         'transaction_link' as match_method,
         coalesce(
             kg.group_key,
-            'tlink|' || p.source_system || '|' || p.transaction_link
+            'tlink|' || p.source_system || '|' || p.transaction_link || '|' || p.card_sk
         ) as group_key
     from portal p
     inner join link_anchor k
         on k.source_system = p.source_system
        and k.transaction_link = p.transaction_link
+       and k.card_sk = p.card_sk
        and k.anchor_ledger_id <> p.source_ledger_id
     inner join portal a
         on a.source_system = p.source_system
@@ -283,7 +290,7 @@ select
     right_sk,
     match_method,
     'exact' as confidence,
-    '2026-12-22' as rule_version,
+    '2026-12-22.2' as rule_version,
     getdate() as loaded_at,
     cast(null as bigint) as superseded_by_match_sk,
     cast(null as varchar) as manual_reason
