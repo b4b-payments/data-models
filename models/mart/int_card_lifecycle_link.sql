@@ -13,6 +13,7 @@
 -- one known card. Placeholder values (usable_transaction_link) are ignored.
 -- AuthId (fact_card_financial.auth_sk) is the primary GPS auth↔financial key.
 -- It is written when both rows are on the same known card.
+-- A load link is dropped when the two rows name different cards.
 -- A weaker method is not also written when a stronger one already matches.
 -- One authorisation may link to many financials. Amounts stay on the facts.
 -- Catalogue: data-engineering docs/25_cards_star_council_plan.md (lifecycle link keys).
@@ -244,6 +245,11 @@ load_link as (
        and gps_load.source_load_id = portal_load.processor_ref
     where portal_load.source_system in ('portal_b4b', 'portal_b4s')
       and portal_load.processor_ref is not null
+      and (
+          portal_load.card_sk = gps_load.card_sk
+          or portal_load.card_sk is null
+          or gps_load.card_sk is null
+      )
 ),
 
 links as (

@@ -1,5 +1,18 @@
 # Decisions — data-models
 
+## 2026-12-22 — A load belongs to the company that made it (final)
+
+**Decision (final):** On matched loads, `fct_card_transaction_snapshot` takes card, account and client from the portal load row. If that company is not in `dim_account`, account and client stay empty. They are not filled from the GPS row. A `processor_ref` link is dropped when the two load rows name different cards. `rule_version` is `2026-12-22.4`.
+
+**Why:** The portal row carries the company on the load. The GPS row carries the company the card's user belongs to now. They named different clients in 270,410 load groups, nearly all B4S, where one card is often loaded by several companies in turn.
+
+**Result:** 5,592,458 load rows. 32,246 have no card and 161,323 have no account or client. 9 links between different cards are gone. The test `bridge_card_lifecycle_match_same_card` now covers every method.
+
+**Open:**
+- Matched loads show `lifecycle_state = 'unmatched'`, because the states only look at authorisations, financials and EHI observations. They are 5,592,458 of the 7,930,140 `unmatched` rows.
+- 4,263,527 loads with no match are not in the snapshot. 2,667,277 of them are unsuccessful portal loads or unloads.
+- No card fee is in the snapshot (33,631,840 in `fact_card_fee`), because no matching rule links fees. `fee_count` is always 0.
+
 ## 2026-12-22 — Snapshot card, account and client come from one record (final for transactions)
 
 **Decision (final):** `fct_card_transaction_snapshot` takes card, account and client together from one record in the group: the financial first, then the authorisation, balance posting, and EHI observation. A record with a card and an account is preferred over one without. The test `fct_card_transaction_snapshot_client_matches_account` checks that the client owns the account.
@@ -9,8 +22,7 @@
 **Result:** 125,549 matched groups still have no card, because none of their records has one. 510,008 have no account or client. No key that was already filled changed.
 
 **Open:**
-- The 5,592,467 matched load rows still have no card, account or client. In 270,410 of those groups the portal and GPS rows name different clients. The portal row carries the company on the load. The GPS row carries the company the card's user belongs to now. Nearly all are B4S, and most of the affected cards are loaded by several companies in turn, so the portal company looks like the one that made the load. The rule for loads is not decided.
-- 9 load groups link two different cards. The same-card test does not cover loads.
+- Card, account and client on load rows, and load links between different cards: closed by the entry above.
 - 1,847 transaction groups, on 22 cards, hold records that name different clients.
 
 ## 2026-12-22 — Linked card evidence shares one lifecycle group (final)

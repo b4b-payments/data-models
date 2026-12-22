@@ -56,7 +56,8 @@ reversal as (
 ),
 
 -- Card, account and client come from one record, so they always agree.
--- Loads are left out: portal and GPS load rows can name different clients.
+-- A load uses the portal row only: its company made the load. The GPS row
+-- names the company the card's user belongs to now, which can differ.
 party_evidence as (
     select 1 as preference, 'fact_card_financial' as fact_name, financial_sk as evidence_sk, card_sk, account_sk, entity_sk
     from {{ ref('fact_card_financial') }}
@@ -69,6 +70,10 @@ party_evidence as (
     union all
     select 4, 'fact_card_ehi_observation', observation_sk, card_sk, account_sk, entity_sk
     from {{ ref('fact_card_ehi_observation') }}
+    union all
+    select 5, 'fact_card_load', load_sk, card_sk, account_sk, entity_sk
+    from {{ ref('fact_card_load') }}
+    where source_system in ('portal_b4b', 'portal_b4s')
 ),
 
 party as (

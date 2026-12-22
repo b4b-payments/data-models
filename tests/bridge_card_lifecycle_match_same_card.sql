@@ -1,6 +1,5 @@
 -- Linked evidence belongs to one card. A link between two known, different
 -- cards means a shared identifier was treated as a match.
--- Loads are not covered: processor_ref links two load rows, not a transaction.
 with evidence as (
     select 'fact_card_authorisation' as fact_name, auth_sk as evidence_sk, card_sk
     from {{ ref('fact_card_authorisation') }}
@@ -13,6 +12,9 @@ with evidence as (
     union all
     select 'fact_card_ehi_observation', observation_sk, card_sk
     from {{ ref('fact_card_ehi_observation') }}
+    union all
+    select 'fact_card_load', load_sk, card_sk
+    from {{ ref('fact_card_load') }}
 )
 
 select

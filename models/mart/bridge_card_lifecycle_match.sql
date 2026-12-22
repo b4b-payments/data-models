@@ -21,7 +21,7 @@ select
     k.right_sk,
     k.match_method,
     'exact' as confidence,
-    '2026-12-22.3' as rule_version,
+    '2026-12-22.4' as rule_version,
     getdate() as loaded_at,
     cast(null as bigint) as superseded_by_match_sk,
     cast(null as varchar) as manual_reason
