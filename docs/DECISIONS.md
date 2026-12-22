@@ -1,5 +1,18 @@
 # Decisions — data-models
 
+## 2026-12-22 — Linked card evidence shares one lifecycle group (final)
+
+**Decision (final):** Evidence joined by any chain of links gets one `lifecycle_group_sk`. The matching rules move to `int_card_lifecycle_link`, and `bridge_card_lifecycle_match` adds the group. The authorisation stored on `fact_card_financial.auth_sk` becomes a link (`match_method = 'auth_id'`) when both rows are on the same known card. `rule_version` is `2026-12-22.3`.
+
+**Why:** 16,497,808 portal records sat in two groups, one from `transaction_link` and one from FinId or AuthId. The bridge also lacked 17,611,938 authorisation-to-financial links that the financial fact already stored. One transaction could be counted several times.
+
+**Result:** The snapshot has 41,954,495 rows, down from 75,914,454, and counts each authorisation, financial, posting and EHI row exactly once. No group holds two known cards. The test `bridge_card_lifecycle_match_one_group` fails if a record is in two groups.
+
+**Open:**
+- 149,778 financials stay apart from their stored authorisation because a card is unknown, and 2 because the cards differ.
+- 10 groups hold more than 500 records, the largest 1,064. They were that size before this change. The cause is not known.
+- The snapshot takes card, account and client from financials only, so 8,084,222 `confirmed_gps` rows have no card.
+
 ## 2026-12-22 — transaction_link matches need the same known card (final)
 
 **Decision (final):** `bridge_card_lifecycle_match` links two portal rows by `transaction_link` only when both are on the same known card. The values `0` and `100000000000000` are treated as missing (macro `usable_transaction_link`). A row that fails uses FinId or AuthId, or stays unmatched. `rule_version` is `2026-12-22.2`.
@@ -10,7 +23,7 @@
 
 **Open:**
 - About 175,000 same-card `transaction_link` links join rows more than 30 days apart. They may be late events or reused values.
-- 16,329,417 EHI observations and 168,391 balance postings sit in more than one lifecycle group. `transaction_link` groups reuse a trace group but not a FinId or AuthId group, so one transaction can be counted as two groups in `fct_card_transaction_snapshot`.
+- Records in more than one lifecycle group: closed by the entry above.
 
 ## 2026-12-22 — Card matching ignores filler trace IDs (final)
 

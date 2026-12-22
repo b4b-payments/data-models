@@ -26,6 +26,7 @@ A portal company is a currency account. The legal entity is the client legal ent
 | `fact_card_authorisation` | One GPS authorisation, including declines |
 | `fact_card_fee` | One GPS scheme fee |
 | `fact_card_load` | One portal or GPS load or unload. The two sources are not added |
+| `int_card_lifecycle_link` | One link between card evidence, before grouping. Working table for the bridge |
 | `bridge_card_lifecycle_match` | One link between card evidence. No amounts |
 | `fct_card_transaction_snapshot` | One current lifecycle group. Counts only |
 
