@@ -25,7 +25,7 @@ gh pr create --base main --title "feat: short summary"
 
 ## Architecture
 
-Self-serve: Superset → Cube SQL → Redshift `destin2` (schema `spike`).
+Self-serve: Superset → Cube SQL → Redshift workgroup `dev2` (database `dev`, schema `spike`).
 Eng-only optional database: `Redshift (eng-only)`.
 Product filter is first-class: `B4B` | `B4S` | `OVERSIGHT`.
 Airbyte is not in the active plan this phase.
