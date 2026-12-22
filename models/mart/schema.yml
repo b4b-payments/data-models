@@ -99,9 +99,10 @@ models:
 
   - name: fact_payment
     description: >
-      One portal payment notification (B4B or Bread for Scrap) or one Oversight payment.
+      One portal payment notification (B4B or Bread for Scrap) or one Oversight payment, outgoing or incoming.
       entity_sk is the legal entity. account_sk is the currency account.
       Portal account is COALESCE(payment company, deposit company, viban company).
+      Oversight incoming account is the company that owns the receiving viban.
     columns:
       - name: payment_sk
         description: Stable FNV hash of source_system and source_payment_id. Not a 1..N sequence.

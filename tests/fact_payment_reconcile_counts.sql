@@ -1,6 +1,7 @@
 {{ config(tags=['weekly_reconcile']) }}
 
 -- Fact grain is one notification or one Oversight payment.
+-- Oversight incoming counts one payment per bank reference.
 
 with fact as (
     select source_system, count(*) as n
@@ -20,8 +21,12 @@ src as (
     union all
     select
         'oversight',
-        count(*)
-    from {{ source('spike_stg', 'stg_oversight_payments') }}
+        (select count(*) from {{ source('spike_stg', 'stg_oversight_payments') }})
+        + (
+            select count(distinct coalesce(nullif(trim(transaction_reference), ''), payment_id))
+            from {{ source('spike_stg', 'stg_oversight_banking_circle_notifications') }}
+            where classification = 'Incoming'
+        )
 )
 
 select

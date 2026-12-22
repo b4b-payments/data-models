@@ -9,7 +9,8 @@
 ) }}
 
 -- One external party per product and trimmed account (B4B, B4S),
--- or per product and beneficiary_id (OVERSIGHT).
+-- or per product and beneficiary_id (OVERSIGHT outgoing),
+-- or per product, payer bank and payer account (OVERSIGHT incoming).
 -- The raw account number is not stored. party_token is sha2 of the natural key.
 -- A tick inserts a key that is not already present. The weekly full refresh
 -- sets the display name to the most common non-blank spelling and fills the counts.
@@ -27,6 +28,12 @@ changed_oversight as (
     from {{ source('spike_ops', 'pipeline_changed_key') }}
     where run_id = '{{ var("pipeline_run_id", "") }}'
       and key_role = 'oversight_payment_id'
+),
+changed_oversight_incoming as (
+    select business_key
+    from {{ source('spike_ops', 'pipeline_changed_key') }}
+    where run_id = '{{ var("pipeline_run_id", "") }}'
+      and key_role = 'oversight_incoming_payment_id'
 ),
 {% endif %}
 pay as (
@@ -224,10 +231,26 @@ oversight_events as (
       and cast(id as varchar) in (select business_key from changed_oversight)
     {% endif %}
 ),
+oversight_incoming_events as (
+    select
+        'OVERSIGHT' as product,
+        payer_key as natural_key,
+        payer_name as party_name,
+        payer_institution as institution,
+        payer_country_code as country_code,
+        cast(company_id as varchar) as company_id
+    from {{ ref('int_oversight_incoming') }}
+    where payer_key is not null
+    {% if is_incremental() %}
+      and payment_id in (select business_key from changed_oversight_incoming)
+    {% endif %}
+),
 events as (
     select * from portal_events
     union all
     select * from oversight_events
+    union all
+    select * from oversight_incoming_events
 ),
 name_ranked as (
     select

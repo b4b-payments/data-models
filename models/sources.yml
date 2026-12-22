@@ -45,6 +45,10 @@ sources:
         description: Oversight companies (accounts)
       - name: stg_oversight_payments
         description: Oversight payments
+      - name: stg_oversight_banking_circle_notifications
+        description: Banking Circle notifications for Oversight. Only Incoming rows are copied. The payload holds payer names and addresses.
+      - name: stg_oversight_vibans
+        description: Oversight receiving accounts, used to attach a company to an incoming payment
       - name: stg_bc_banking_circle_routing_codes
         description: Routing catalogue for rails
       - name: stg_b4b_cards

@@ -15,6 +15,9 @@ oversight_types as (
         nullif(trim(json_extract_path_text(banking_circle_api_response, 'payment', 'paymentRail')), '') as rail,
         nullif(trim(json_extract_path_text(banking_circle_api_response, 'payment', 'subClassification')), '') as sub_classification
     from {{ source('spike_stg', 'stg_oversight_payments') }}
+    union all
+    select rail, sub_classification
+    from {{ ref('int_oversight_incoming') }}
 ),
 oversight_one as (
     select distinct rail, sub_classification
