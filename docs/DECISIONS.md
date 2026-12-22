@@ -2,9 +2,13 @@
 
 ## 2026-12-22 — fact_payment classifies null account_sk via account_attribution_status (final)
 
-**Decision (final):** `fact_payment` carries `account_attribution_status` with four mutually exclusive values: `attributed` (`account_sk is not null`), `company_missing_cle` (portal `company_id` exists, e.g. B4S companies without a client legal entity), `internal` (no `company_id` and `dim_payment_rail.payment_rail = 'Internal'`), and `unattributed` (no `company_id` on an external or null rail). No payment is assigned a client by guesswork.
+**Decision (final):** `fact_payment` carries `account_attribution_status` with four mutually exclusive values: `attributed` (`account_sk is not null`), `company_missing_cle` (portal `company_id` exists, e.g. B4S companies without a client legal entity), `internal` (no `company_id` and the live rail, `dim_payment_rail_build.payment_rail`, is `Internal` or `Own`), and `unattributed` (no `company_id` on an external or null rail). No payment is assigned a client by guesswork.
 
-**Why:** Checking the ~78,626 unlinked portal payments against the MySQL replica confirmed there is no missing company link in `payments`, `company_deposits`, `vibans`, or `fx_settlement_documents`. 75,599 (96.2%) are already on Banking Circle `Internal` routing codes (`F101`–`F104`, `F108`, `F110`, `F422`, `F423`, `F504`), leaving 3,027 genuinely unattributed payments on external or null rails.
+**Why:** 78,632 portal payments have no company link. 75,605 (96.2%) are on Banking Circle internal rails: `F101`–`F104`, `F108`, `F110`, `F422`, `F423` and `F504`. The other 3,027 are on external or null rails, with no company link found so far.
+
+**Correction (same day):** The first version accepted only `Internal`. Banking Circle labels `F102` (B4B-to-B4B-FX) as `Own` in the live rail table, so 3,237 internal payments were labelled `unattributed`. The older `dim_payment_rail` copy still says `Internal` for `F102`; do not use it to check this rule.
+
+**Replica check:** All of the unlinked payments were looked up in `fx_settlement_documents`, and none were there. Only a sample of 10 was checked in `payments`, `company_deposits` and `vibans`, with no missing company link found. That sample does not rule out missing links in those three tables.
 
 ## 2026-12-22 — Every load is in the snapshot with its own state (final)
 
