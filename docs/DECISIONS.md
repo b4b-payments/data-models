@@ -1,5 +1,11 @@
 # Decisions — data-models
 
+## 2026-12-22 — fact_payment classifies null account_sk via account_attribution_status (final)
+
+**Decision (final):** `fact_payment` carries `account_attribution_status` with four mutually exclusive values: `attributed` (`account_sk is not null`), `company_missing_cle` (portal `company_id` exists, e.g. B4S companies without a client legal entity), `internal` (no `company_id` and `dim_payment_rail.payment_rail = 'Internal'`), and `unattributed` (no `company_id` on an external or null rail). No payment is assigned a client by guesswork.
+
+**Why:** Checking the ~78,626 unlinked portal payments against the MySQL replica confirmed there is no missing company link in `payments`, `company_deposits`, `vibans`, or `fx_settlement_documents`. 75,599 (96.2%) are already on Banking Circle `Internal` routing codes (`F101`–`F104`, `F108`, `F110`, `F422`, `F423`, `F504`), leaving 3,027 genuinely unattributed payments on external or null rails.
+
 ## 2026-12-22 — Every load is in the snapshot with its own state (final)
 
 **Decision (final):** `fct_card_transaction_snapshot` holds every load and unload. A portal and GPS match is `confirmed_gps`. A row the portal marks as unsuccessful is `failed`, a new state. Any other load without a match is `unmatched`. A GPS-only load keeps its card but has no account or client, because the GPS row names the card's current company and not the one that made the load.

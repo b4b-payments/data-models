@@ -37,6 +37,12 @@ oversight as (
         cast(p.id as varchar) as source_payment_id,
         a.account_sk,
         a.entity_sk,
+        case
+            when a.account_sk is not null then 'attributed'
+            when p.company_id is not null then 'company_missing_cle'
+            when rc.payment_rail = 'Internal' then 'internal'
+            else 'unattributed'
+        end as account_attribution_status,
         rc.id as rail_sk,
         -- Native money = the transfer value in p.amount / p.currency (the amount sent
         -- to the beneficiary, same as Weavr_Payments_Txn). The cash debited from the
@@ -382,6 +388,12 @@ portal as (
         cast(bctn.id as varchar) as source_payment_id,
         a.account_sk,
         a.entity_sk,
+        case
+            when a.account_sk is not null then 'attributed'
+            when coalesce(pay.company_id, dep.company_id, vb.company_id) is not null then 'company_missing_cle'
+            when rc.payment_rail = 'Internal' then 'internal'
+            else 'unattributed'
+        end as account_attribution_status,
         rc.id as rail_sk,
         cur.id as currency_sk,
         d.id as date_sk,
@@ -528,6 +540,7 @@ final as (
         source_payment_id,
         entity_sk,
         account_sk,
+        account_attribution_status,
         rail_sk,
         currency_sk,
         date_sk,
