@@ -1,5 +1,15 @@
 # Decisions — data-models
 
+## 2026-12-22 — dim_entity uses a stable hash key, not row_number (final)
+
+**Decision (final):** `dim_entity.entity_sk` is `fnv_hash(entity_type || '|' || source_system || '|' || source_pk)`. The `row_number()` key and the 1,000,000 offset for Partner rows are gone. `entity_type` is part of the key because a client legal entity and an institution can share a `source_pk` on the same portal (6,006 entities, 5,695 distinct keys without it).
+
+**Why:** `fact_payment` is incremental and stores `entity_sk`, while `dim_entity` is rebuilt on every payments publish. On 2026-12-22 a client legal entity reimport added new rows, `row_number()` renumbered existing entities, and 298,482 payments pointed at the wrong client from about 10:53 to 11:17 UTC, until `fact_payment` was rebuilt. A relationship test does not catch this, because the old number still exists and belongs to another client.
+
+**Applied:** `dim_entity`, `dim_account`, `dim_account_vessel`, `dim_entity_channel`, `fact_payment`, and the card models that store `entity_sk` were rebuilt once to take the new keys.
+
+**Open:** `dim_card`, `dim_cardholder`, `dim_card_product`, `dim_card_scheme`, `dim_gid`, and `dim_vessel` still use `row_number()`. Rebuild everything that stores one of those keys whenever its dimension is rebuilt.
+
 ## 2026-12-16 — dim_account uses a stable hash key, not row_number (final)
 
 **Decision (final):** `dim_account.account_sk` is `fnv_hash(source_system || '|' || source_pk)` instead of `row_number() over (order by source_system, source_pk)`.
