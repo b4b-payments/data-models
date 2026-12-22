@@ -1,5 +1,15 @@
 # Decisions — data-models
 
+## 2026-12-22 — Card matching ignores filler trace IDs (final)
+
+**Decision (final):** `bridge_card_lifecycle_match` treats a trace ID whose last six characters are one repeated digit (`…999999999`, `…000000000`, `…MRL777777`) as missing. Those rows use the next matching method, or stay unmatched. The rule is the macro `usable_traceid`, and `rule_version` is `2026-12-22`.
+
+**Why:** Unrelated Mastercard transactions share these IDs, so 27 lifecycle groups mixed cards, and some clients, through trace links. Filler IDs made 520 links: 168 joined different cards, and at least 171 more joined different transactions on one card. No other trace ID linked two known, different cards.
+
+**Result:** All 181 balance postings that had a filler trace link are still matched, 151 by `fin_id_to_txn_id` and 30 by `transaction_link`. Of the 26 EHI observations, 1 is matched by `transaction_link` and 25 are unmatched. The test `bridge_card_lifecycle_match_same_card` covers the trace, FinId and AuthId methods.
+
+**Open:** `transaction_link` also joins different cards: 885,563 of 17,958,301 links. The value `0` is a filler on about 627,000 portal rows, and other values repeat across cards. The rule for it is not decided, and the test leaves that method out.
+
 ## 2026-12-22 — dim_entity uses a stable hash key, not row_number (final)
 
 **Decision (final):** `dim_entity.entity_sk` is `fnv_hash(entity_type || '|' || source_system || '|' || source_pk)`. The `row_number()` key and the 1,000,000 offset for Partner rows are gone. `entity_type` is part of the key because a client legal entity and an institution can share a `source_pk` on the same portal (6,006 entities, 5,695 distinct keys without it).

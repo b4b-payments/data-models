@@ -9,6 +9,7 @@
 -- Link order: Traceid_Lifecycle, then portal transaction_link, then AuthId or FinId
 -- to the portal processor transaction id, then processor_ref to LoadUnloadId.
 -- Traceid_Lifecycle == portal processor_traceid. It is NOT transaction_link.
+-- Filler trace IDs (usable_traceid) are ignored, so those rows use a later method.
 -- AuthId (fact_card_financial.auth_sk) is the primary GPS auth↔financial key.
 -- A weaker method is not also written when a stronger one already matches.
 -- One authorisation may link to many financials. Amounts stay on the facts.
@@ -19,7 +20,7 @@ with auth as (
         auth_sk,
         source_system,
         source_auth_id,
-        traceid_lifecycle
+        {{ usable_traceid('traceid_lifecycle') }} as traceid_lifecycle
     from {{ ref('fact_card_authorisation') }}
 ),
 
@@ -29,7 +30,7 @@ fin as (
         source_system,
         source_fin_id,
         source_auth_id,
-        traceid_lifecycle
+        {{ usable_traceid('traceid_lifecycle') }} as traceid_lifecycle
     from {{ ref('fact_card_financial') }}
 ),
 
@@ -40,7 +41,7 @@ posting as (
         source_system,
         source_ledger_id,
         processor_transaction_id,
-        processor_traceid,
+        {{ usable_traceid('processor_traceid') }} as processor_traceid,
         transaction_link
     from {{ ref('fact_card_balance_posting') }}
 ),
@@ -52,7 +53,7 @@ ehi as (
         source_system,
         source_ledger_id,
         processor_transaction_id,
-        processor_traceid,
+        {{ usable_traceid('processor_traceid') }} as processor_traceid,
         transaction_link
     from {{ ref('fact_card_ehi_observation') }}
 ),
@@ -282,7 +283,7 @@ select
     right_sk,
     match_method,
     'exact' as confidence,
-    '2026-10-28' as rule_version,
+    '2026-12-22' as rule_version,
     getdate() as loaded_at,
     cast(null as bigint) as superseded_by_match_sk,
     cast(null as varchar) as manual_reason
