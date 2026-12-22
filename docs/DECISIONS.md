@@ -1,5 +1,19 @@
 # Decisions — data-models
 
+## 2026-12-16 — dim_account uses a stable hash key, not row_number (final)
+
+**Decision (final):** `dim_account.account_sk` is `fnv_hash(source_system || '|' || source_pk)` instead of `row_number() over (order by source_system, source_pk)`.
+
+**Why:** `dim_account` is rebuilt as a full table on every incremental payments publish, while `fact_payment` is incremental and stores `account_sk`. Whenever a full-reimport of `stg_b4b_companies` adds new companies whose string `source_pk` sorts inside the existing range, `row_number()` renumbers existing accounts (762 B4B accounts plus all B4S accounts on the 2026-12-16 reimport), silently breaking joins on unchanged `fact_payment` rows. Hashing `(source_system, source_pk)` matches `fact_payment.payment_sk` and keeps existing keys stable when new companies arrive. One-time full rebuild of `dim_account` and its downstream models (`fact_payment`, `fact_payment_reporting`, and cards/vessel dependents) updates stored keys to the hash.
+
+## 2026-12-16 — Portal companies without a client legal entity stay out of dim_account (open gap)
+
+**Decision (open gap, accepted for now):** `dim_account` keeps only portal companies with a `client_legal_entity_id`. 120 of 269 B4S companies have none, so about 69,100 B4S payments from October 2024 onward (14 companies) have a null `account_sk`. We are leaving them out for now, not guessing an entity for them. Their `entity_sk` test stays on `portal_b4b` and `portal_b4s` as it is.
+
+**Why:** Including them would need an entity-less account and a relaxed `entity_sk` test on portal rows. Cube and BI would then show accounts with no legal entity, which we have not agreed how to report. Revisit once the B4S client legal entity data is fixed upstream or we decide how to report entity-less accounts.
+
+**Related (not a model change):** 213 B4B payments from November to December 2026 point to companies created after the last companies reimport (`stg_b4b_companies` is a full-reimport table, staging max id 25492). A reimport of that table should clear them. Payments with no payment, deposit, or known VIBAN row (about 78,000) stay unattributed, pending a check against the MySQL replica.
+
 ## 2026-12-16 — 2022 HRK payments convert at a fixed peg, labelled approximate (final)
 
 **Decision (final):** Croatia adopted the euro on 1 January 2023, and the PassFort/Yahoo catalogue has no HRK pair, so `fx_rate_spine` has no usable HRK rate for 2022. The three portal B4B HRK payments (bctn IDs 12752, 13500, 16945; about 52,800 HRK, about €7,000) convert at the fixed central rate of 7.5345 HRK per EUR (`var hrk_eur_peg`). GBP and USD come from the spine's EUR rate for the same date. Rows that use the peg are tagged `fx_path_* = 'hrk_peg'` and are approximate. Every other currency still uses the spine only. The peg applies only when the source is HRK and the spine has no EUR rate, so a future HRK rate in the spine takes precedence.
