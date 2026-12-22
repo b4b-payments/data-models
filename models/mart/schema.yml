@@ -202,6 +202,17 @@ models:
               config:
                 where: "source_system in ('portal_b4b', 'portal_b4s')"
                 severity: warn
+      - name: account_attribution_status
+        description: >
+          Why account_sk is filled or null: attributed (account_sk present),
+          company_missing_cle (portal company exists but has no client legal entity in dim_account),
+          internal (no company link and Banking Circle Internal rail),
+          or unattributed (no company link on an external or null rail).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['attributed', 'company_missing_cle', 'internal', 'unattributed']
       - name: activity_ts
         description: >
           Clock for the product lines. Portal incoming is the deposit created time,
