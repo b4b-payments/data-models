@@ -23,7 +23,8 @@ notification as (
     select
         n.payment_id,
         n.transaction_reference,
-        n.status,
+        -- The source spells this status both ways. dim_payment_status holds one spelling.
+        case when lower(trim(n.status)) = 'processed' then 'Processed' else n.status end as status,
         n.created_at,
         json_extract_path_text(n.payload, 'payment') as payment,
         json_extract_path_text(n.payload, 'payment', 'transfer') as transfer,
