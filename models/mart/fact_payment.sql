@@ -12,6 +12,7 @@
 
 -- Grain: one portal payment notification (B4B or B4S), or one Oversight payment.
 -- Incoming and outgoing. Deposit is only the incoming leg.
+-- Oversight outgoing is keyed by the numeric payment id, incoming by the Banking Circle payment id.
 -- Portal account: COALESCE(payments.company_id, deposits.company_id, viban→company_id)
 -- on the same portal, then dim_account / entity_sk via that company.
 -- An incremental run first deletes a changed key that is no longer in staging.
@@ -29,6 +30,12 @@ changed_oversight as (
     from {{ source('spike_ops', 'pipeline_changed_key') }}
     where run_id = '{{ var("pipeline_run_id", "") }}'
       and key_role = 'oversight_payment_id'
+),
+changed_oversight_incoming as (
+    select business_key
+    from {{ source('spike_ops', 'pipeline_changed_key') }}
+    where run_id = '{{ var("pipeline_run_id", "") }}'
+      and key_role = 'oversight_incoming_payment_id'
 ),
 {% endif %}
 oversight as (
@@ -159,6 +166,75 @@ oversight as (
         on scur.currency_code = upper(trim(json_extract_path_text(p.banking_circle_api_response, 'payment', 'transfer', 'amount', 'currency')))
     {% if is_incremental() %}
     where cast(p.id as varchar) in (select business_key from changed_oversight)
+    {% endif %}
+),
+
+oversight_incoming as (
+    -- amount is the transfer value, as on the outgoing side. settled_amount is what
+    -- was credited to the client, which differs when Banking Circle converts it.
+    select
+        'oversight' as source_system,
+        p.payment_id as source_payment_id,
+        a.account_sk,
+        a.entity_sk,
+        case
+            when a.account_sk is not null then 'attributed'
+            when p.company_id is not null then 'company_missing_cle'
+            when rc.payment_rail in ('Internal', 'Own') then 'internal'
+            else 'unattributed'
+        end as account_attribution_status,
+        rc.id as rail_sk,
+        cur.id as currency_sk,
+        d.id as date_sk,
+        p.created_at as event_ts,
+        p.amount,
+        p.status as payment_status,
+        'Incoming' as payment_direction,
+        cast(null as boolean) as sca_applied,
+        {{ sk_hash_ready("'oversight'", "nullif(trim(p.status), '')") }} as payment_status_sk,
+        {{ sk_hash_ready("'oversight'", "nullif(trim(p.status), '')") }} as source_status_sk,
+        {{ profile_sk(
+            "'Incoming'",
+            "cast(null as boolean)",
+            "p.status = 'Returned'",
+            "p.status = 'Reversed'",
+            "a.account_sk is not null",
+            "rc.id is not null"
+        ) }} as payment_profile_sk,
+        {{ sk_unknown() }} as failure_reason_sk,
+        {{ sk_hash_ready("'oversight'", "case when p.rail is null and p.sub_classification is null then null else coalesce(p.rail, '') || '|' || coalesce(p.sub_classification, '') end") }} as payment_type_sk,
+        d.id as transaction_date_sk,
+        vd.id as value_date_sk,
+        sd.id as status_updated_date_sk,
+        p.processed_at as status_updated_at,
+        coalesce(p.processed_at, p.created_at) as activity_ts,
+        {{ sk_hash_ready("'OVERSIGHT'", "p.payer_key") }} as debtor_party_sk,
+        {{ sk_unknown() }} as creditor_party_sk,
+        {{ country_sk('p.payer_country_code') }} as debtor_country_sk,
+        {{ sk_unknown() }} as creditor_country_sk,
+        cast(null as decimal(18, 4)) as instructed_amount,
+        cast(null as integer) as instructed_currency_sk,
+        p.credited_amount as settled_amount,
+        scur.id as settled_currency_sk
+    from {{ ref('int_oversight_incoming') }} p
+    left join {{ ref('dim_account') }} a
+        on a.source_system = 'oversight'
+       and a.source_pk = cast(p.company_id as varchar)
+    left join {{ source('spike_live', 'dim_payment_rail') }} rc
+        on rc.rail_code = regexp_substr(p.transaction_reference, 'F[0-9]{3}')
+       and nullif(rc.rail_code, '') is not null
+    left join {{ source('spike_live', 'dim_currency') }} cur
+        on cur.currency_code = p.currency_code
+    left join {{ source('spike_live', 'dim_currency') }} scur
+        on scur.currency_code = p.credited_currency_code
+    left join {{ source('spike_live', 'dim_date') }} d
+        on d.calendar_date = cast(p.created_at as date)
+    left join {{ source('spike_live', 'dim_date') }} vd
+        on vd.calendar_date = p.value_date
+    left join {{ source('spike_live', 'dim_date') }} sd
+        on sd.calendar_date = cast(p.processed_at as date)
+    {% if is_incremental() %}
+    where p.payment_id in (select business_key from changed_oversight_incoming)
     {% endif %}
 ),
 
@@ -523,6 +599,8 @@ portal as (
 
 unioned as (
     select * from oversight
+    union all
+    select * from oversight_incoming
     union all
     select * from portal
 ),

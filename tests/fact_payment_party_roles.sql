@@ -20,6 +20,9 @@ oversight as (
         cast(id as varchar) as source_payment_id,
         nullif(trim(cast(beneficiary_id as varchar)), '') is not null as has_party
     from {{ source('spike_stg', 'stg_oversight_payments') }}
+    union all
+    select 'oversight', payment_id, payer_key is not null
+    from {{ ref('int_oversight_incoming') }}
 ),
 keys as (
     select * from portal

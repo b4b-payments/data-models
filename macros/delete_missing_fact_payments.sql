@@ -15,6 +15,15 @@ using (
             )
         )
         or (
+            c.key_role = 'oversight_incoming_payment_id'
+            and c.source_system = 'oversight'
+            and not exists (
+                select 1
+                from {{ source('spike_stg', 'stg_oversight_banking_circle_notifications') }} n
+                where n.payment_id = c.business_key
+            )
+        )
+        or (
             c.key_role = 'bctn_id'
             and c.source_system = 'portal_b4b'
             and not exists (
