@@ -239,9 +239,12 @@ models:
               config:
                 severity: warn
     data_tests:
+      # Portal transaction_date is the bank booking date. A payment completed in the evening,
+      # at a weekend or on a holiday is booked up to 4 days later, so its status date is earlier.
+      # dim_date ids are consecutive days.
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "status_updated_date_sk is null or transaction_date_sk is null or status_updated_date_sk >= transaction_date_sk"
+            expression: "status_updated_date_sk is null or transaction_date_sk is null or status_updated_date_sk >= transaction_date_sk - 4"
           config:
             severity: warn
       - dbt_utils.unique_combination_of_columns:
