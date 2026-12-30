@@ -13,9 +13,11 @@ case
 end
 {%- endmacro %}
 
+-- XE and EB are sent by the bank but are not ISO countries, so they map to unknown.
+-- They are listed by name so any other new code still warns in the dim_country test.
 {% macro country_sk(code_sql) -%}
 case
-    when nullif(upper(trim(cast({{ code_sql }} as varchar))), '') is null then {{ sk_unknown() }}
+    when coalesce(upper(trim(cast({{ code_sql }} as varchar))), '') in ('', 'XE', 'EB') then {{ sk_unknown() }}
     else fnv_hash(upper(trim(cast({{ code_sql }} as varchar))))
 end
 {%- endmacro %}
