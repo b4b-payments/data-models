@@ -488,7 +488,7 @@ portal as (
                 then {{ sk_hash_ready("'portal_payments'", "nullif(trim(pay.status), '')") }}
             else {{ sk_hash_ready(
                 "'bctn_flags'",
-                "case when bctn.returned is true then 'returned' when bctn.status = 'failed' then 'failed' when bctn.processed is true then 'processed' else 'pending' end"
+                "case when bctn.returned is true then 'returned' when bctn.status = 'failed' then 'failed' when bctn.processed is true then 'processed' when coalesce(pay.company_id, dep.company_id, vb.company_id) is null and rc.payment_rail in ('Internal', 'Own') then 'internal' else 'pending' end"
             ) }}
         end as payment_status_sk,
         {{ sk_hash_ready("'bctn'", "nullif(trim(bctn.status), '')") }} as source_status_sk,

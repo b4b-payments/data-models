@@ -14,6 +14,7 @@ bctn_flags,processed,processed,true,20,Incoming lifecycle from the processed fla
 bctn_flags,returned,returned,true,21,Incoming lifecycle from the returned flag
 bctn_flags,failed,failed,true,22,Incoming lifecycle from a failed notification
 bctn_flags,pending,pending,false,23,Incoming lifecycle still open
+bctn_flags,internal,internal,false,24,Bank-internal movement with no client. It never gets a portal status
 oversight,Processed,processed,true,30,Oversight payment processed
 oversight,B4BFailed,failed,true,31,Oversight payment failed at Banking Circle
 oversight,Rejected,rejected,true,32,Oversight payment rejected

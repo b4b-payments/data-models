@@ -1,5 +1,21 @@
 # Decisions — data-models
 
+## 2026-12-30 — Bank-internal movements have their own lifecycle status (final)
+
+**Decision (final):** A portal notification with no company on an `Internal` or `Own` rail takes the lifecycle status `internal`, not `pending`. It applies to incoming and outgoing. It is the same rule as `account_attribution_status = 'internal'`. The rows stay in the fact and the grain does not change. A failed, returned or processed flag still wins.
+
+**Why:** These movements never get a portal payment, so they stayed `pending` for ever. They were 966 of the 1,033 outgoing payments booked 1 to 23 Dec 2026 that looked stuck. The replica had the same unlinked rows.
+
+**Result:** 75,965 rows move from `pending` to `internal` over all history. No amount and no other status changes. Cube adds `client_payment_count` and `client_amount_in_eur`, which leave these rows out. `count` and `amount_in_eur` still include them.
+
+**Release order:** run `dbt seed --select payment_status_map` before the model goes live. The hourly run does not load seeds, and without the new row its status test fails. Old rows change only on a full refresh of `fact_payment`.
+
+## 2026-12-30 — The booked-payment rate is not called acceptance (final)
+
+**Decision (final):** `success_rate` is described as processed payments divided by booked payments with a final status. The outgoing rate is `outgoing_booked_not_returned_rate`, shown as "Booked payments not returned (outgoing)".
+
+**Why:** B4B and B4S payments refused before booking have no bank notification, so they are not in the fact. From 30 Nov to 30 Dec 2026 that was 146 requests. An acceptance rate needs the request-level source in [payment_request_acceptance.md](payment_request_acceptance.md).
+
 ## 2026-12-22 — fact_payment classifies null account_sk via account_attribution_status (final)
 
 **Decision (final):** `fact_payment` carries `account_attribution_status` with four mutually exclusive values: `attributed` (`account_sk is not null`), `company_missing_cle` (portal `company_id` exists, e.g. B4S companies without a client legal entity), `internal` (no `company_id` and the live rail, `dim_payment_rail_build.payment_rail`, is `Internal` or `Own`), and `unattributed` (no `company_id` on an external or null rail). No payment is assigned a client by guesswork.
