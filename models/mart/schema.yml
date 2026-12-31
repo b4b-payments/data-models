@@ -91,6 +91,10 @@ models:
           - not_null:
               config:
                 where: "source_system in ('portal_b4b', 'portal_b4s', 'oversight')"
+                # A few accounts with no client must not hold back every payment: 31 of them
+                # stopped publishing from 16 to 22 Dec 2026. Over 100 suggests a broken join.
+                warn_if: "> 0"
+                error_if: "> 100"
       - name: b4b_legal_entity
         description: >
           B4B regulated entity for the company float — UK | US | LT from

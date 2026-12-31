@@ -1,5 +1,13 @@
 # Decisions — data-models
 
+## 2026-12-31 — A few accounts without a client warn instead of stopping the payments publish (final once merged)
+
+**Decision:** `not_null` on `dim_account.entity_sk` warns from 1 account and fails above 100. Owner: Khauram.
+
+**Why:** 31 accounts with no client failed every publish from 16 to 22 Dec, and the retries cost about $470 (estimate from our usage records). A few unlinked accounts are a data gap to fix, not a reason to hold back every payment. Over 100 of the 36,409 accounts would suggest a broken join, so that still stops the publish.
+
+**Trade-off:** payments on those accounts have no client until someone fixes the link. The warning shows only in the payments log and sends no email.
+
 ## 2026-12-30 — Bank-internal movements have their own lifecycle status (final)
 
 **Decision (final):** A portal notification with no company on an `Internal` or `Own` rail takes the lifecycle status `internal`, not `pending`. It applies to incoming and outgoing. It is the same rule as `account_attribution_status = 'internal'`. The rows stay in the fact and the grain does not change. A failed, returned or processed flag still wins.
