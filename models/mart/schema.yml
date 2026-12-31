@@ -125,7 +125,7 @@ models:
         description: Additive measure in transaction currency
         data_tests: [not_null]
       - name: payment_status_sk
-        description: Lifecycle status. Portal outgoing uses payments.status. Incoming uses Banking Circle flags.
+        description: Lifecycle status. Portal outgoing uses payments.status. Incoming uses Banking Circle flags. Bank-internal movements with no client are internal, not pending.
         data_tests:
           - not_null
           - relationships:
@@ -265,7 +265,7 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: ['processed', 'pending', 'rejected', 'returned', 'reversed', 'failed', '~unknown']
+                values: ['processed', 'pending', 'rejected', 'returned', 'reversed', 'failed', 'internal', '~unknown']
 
   - name: dim_payment_profile
     columns:

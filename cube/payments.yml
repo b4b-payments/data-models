@@ -802,7 +802,36 @@ cubes:
       - name: success_rate
         sql: "1.0 * {processed_count} / NULLIF({terminal_count}, 0)"
         type: number
-        description: Processed payments divided by terminal payments.
+        description: >
+          Processed payments divided by booked payments with a final status.
+          Portal payments refused before the bank booked them are not in this data,
+          so this is not an acceptance rate.
+      - name: outgoing_processed_count
+        type: count
+        filters:
+          - sql: "{CUBE}.payment_direction = 'Outgoing' AND {payment_statuses.normalised_status} = 'processed'"
+      - name: outgoing_terminal_count
+        type: count
+        filters:
+          - sql: "{CUBE}.payment_direction = 'Outgoing' AND {payment_statuses.is_terminal} = true"
+      - name: outgoing_booked_not_returned_rate
+        title: Booked payments not returned (outgoing)
+        sql: "1.0 * {outgoing_processed_count} / NULLIF({outgoing_terminal_count}, 0)"
+        type: number
+        description: >
+          Outgoing processed payments divided by outgoing booked payments with a final status.
+          B4B and B4S payments refused before booking are missing. Oversight failures are included.
+      - name: client_payment_count
+        type: count
+        filters:
+          - sql: "{CUBE}.account_attribution_status <> 'internal'"
+        description: Payments without bank-internal movements that have no client.
+      - name: client_amount_in_eur
+        sql: "{payment_reporting.amount_eur}"
+        type: sum
+        filters:
+          - sql: "{CUBE}.account_attribution_status <> 'internal'"
+        description: Converted EUR volume (as-of FX) without bank-internal movements that have no client.
       - name: returned_count
         type: count
         filters:
@@ -871,6 +900,10 @@ views:
             alias: amount_gbp
           - name: amount_in_usd
             alias: amount_usd
+          - outgoing_booked_not_returned_rate
+          - client_payment_count
+          - name: client_amount_in_eur
+            alias: client_amount_eur
       - join_path: payments.payment_statuses
         includes:
           - normalised_status
