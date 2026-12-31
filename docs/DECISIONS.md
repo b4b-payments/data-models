@@ -1,5 +1,13 @@
 # Decisions — data-models
 
+## 2026-12-31 — A few accounts without a client warn instead of stopping the payments publish (final once merged)
+
+**Decision:** `not_null` on `dim_account.entity_sk` warns from 1 account and fails above 100. Owner: Khauram.
+
+**Why:** 31 accounts with no client failed every publish from 16 to 22 Dec, and the retries cost about $470 (estimate from our usage records). A few unlinked accounts are a data gap to fix, not a reason to hold back every payment. Over 100 of the 36,409 accounts would suggest a broken join, so that still stops the publish.
+
+**Trade-off:** payments on those accounts have no client until someone fixes the link. The warning shows only in the payments log and sends no email.
+
 ## 2026-12-22 — fact_payment classifies null account_sk via account_attribution_status (final)
 
 **Decision (final):** `fact_payment` carries `account_attribution_status` with four mutually exclusive values: `attributed` (`account_sk is not null`), `company_missing_cle` (portal `company_id` exists, e.g. B4S companies without a client legal entity), `internal` (no `company_id` and the live rail, `dim_payment_rail_build.payment_rail`, is `Internal` or `Own`), and `unattributed` (no `company_id` on an external or null rail). No payment is assigned a client by guesswork.
